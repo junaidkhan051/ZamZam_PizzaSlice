@@ -1,5 +1,32 @@
 @import "tailwindcss";
 
+@theme {
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand-red: #C62828;
+  --color-brand-dark: #171717;
+  --color-brand-yellow: #FFCA28;
+  --color-brand-cream: #FFF9F2;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFF9F2;
+    color: #1c1917;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-urdu {
+    font-family: "Noto Nastaliq Urdu", var(--font-sans);
+    line-height: 1.9;
+  }
+}
+
 @layer utilities {
   @keyframes fadeIn {
     from {
@@ -14,6 +41,10 @@
 
   .animate-fade-in {
     animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   /* Hide scrollbar for Chrome, Safari and Opera */

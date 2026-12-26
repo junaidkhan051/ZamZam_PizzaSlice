@@ -56,6 +56,7 @@ export interface MenuItem {
   isVegetarian?: boolean;
   isBestseller?: boolean;
   isFeaturedDeal?: boolean;
+  isAvailable?: boolean;
   dealItems?: string[];
   customizable?: boolean;
   customizationType?: 'pizza' | 'burger' | 'shawarma' | 'standard';
@@ -116,7 +117,7 @@ export interface CartItem {
   totalPrice: number;
 }
 
-export type OrderStatus = 'confirmed' | 'preparing' | 'baking' | 'on_the_way' | 'delivered';
+export type OrderStatus = 'confirmed' | 'preparing' | 'baking' | 'on_the_way' | 'delivered' | 'cancelled';
 
 export interface Order {
   id: string;

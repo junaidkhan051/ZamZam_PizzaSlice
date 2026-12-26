@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "Category": {
+      "description": "Restaurant menu category displayed in navigation and filtering",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "urduName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["id", "name", "urduName", "icon", "description", "sortOrder", "updatedAt"],
+      "additionalProperties": false
+    },
+    "MenuItem": {
+      "description": "Individual food or deal item on the Zam Zam Pizza Slice menu",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "urduName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "urduDescription": { "type": "string", "maxLength": 400 },
+        "price": { "type": "number", "minimum": 1, "maximum": 100000 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "pizza", "slices", "zinger-burgers", "beef-burgers", "chicken-burgers",
+            "shawarma", "wraps-rolls", "sandwiches", "fries-sides", "pasta",
+            "fried-chicken", "family-deals", "combo-deals", "beverages", "desserts"
+          ]
+        },
+        "image": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "fallbackCategory": {
+          "type": "string",
+          "enum": ["pizza", "slices", "burger", "shawarma", "fries", "pasta", "chicken", "drink", "dessert"]
+        },
+        "isSpicy": { "type": "boolean" },
+        "isVegetarian": { "type": "boolean" },
+        "isBestseller": { "type": "boolean" },
+        "isFeaturedDeal": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "dealItems": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 100 } },
+        "customizable": { "type": "boolean" },
+        "customizationType": { "type": "string", "enum": ["pizza", "burger", "shawarma", "standard"] },
+        "availableSizes": { "type": "array", "maxItems": 6 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["id", "name", "description", "price", "category", "image", "isAvailable", "updatedAt"],
+      "additionalProperties": false
+    },
+    "Promo": {
+      "description": "Server-validated promotional discount voucher code",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9_-]+$" },
+        "discountPercent": { "type": "number", "minimum": 0, "maximum": 90 },
+        "freeDelivery": { "type": "boolean" },
+        "minSubtotal": { "type": "number", "minimum": 0, "maximum": 50000 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["code", "discountPercent", "freeDelivery", "minSubtotal", "description", "isActive", "updatedAt"],
+      "additionalProperties": false
+    },
+    "UserProfile": {
+      "description": "Private customer profile (never stores role or admin privileges)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "defaultAddress": { "type": "string", "maxLength": 260 },
+        "nearbyLandmark": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"],
+      "additionalProperties": false
+    },
+    "Order": {
+      "description": "Customer food order validated by Express server and persisted in Firestore",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 5, "maxLength": 24, "pattern": "^ZZ-[0-9]{6}$" },
+        "customerUid": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "contactNumber": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "orderType": { "type": "string", "enum": ["delivery", "pickup"] },
+        "deliveryAddress": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "nearbyLandmark": { "type": "string", "maxLength": 160 },
+        "additionalInstructions": { "type": "string", "maxLength": 300 },
+        "liveCoordinates": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "isGpsLive": { "type": "boolean" }
+          }
+        },
+        "paymentMethod": { "type": "string", "enum": ["cod", "cash_pickup"] },
+        "items": { "type": "array", "minItems": 1, "maxItems": 40 },
+        "subtotal": { "type": "number", "minimum": 1, "maximum": 500000 },
+        "deliveryFee": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "discount": { "type": "number", "minimum": 0, "maximum": 500000 },
+        "voucherCode": { "type": "string", "maxLength": 24 },
+        "total": { "type": "number", "minimum": 0, "maximum": 500000 },
+        "serverValidated": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "preparing", "baking", "on_the_way", "delivered", "cancelled"]
+        },
+        "progressPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "estimatedDeliveryMinutes": { "type": "number", "minimum": 0, "maximum": 240 },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "orderNumber", "customerUid", "customerName", "contactNumber",
+        "orderType", "deliveryAddress", "paymentMethod", "items",
+        "subtotal", "deliveryFee", "discount", "total", "serverValidated",
+        "status", "progressPercent", "estimatedDeliveryMinutes", "createdAt", "updatedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": { "schema": "Category", "description": "Publicly readable menu categories; admin writable" },
+    "/menuItems/{itemId}": { "schema": "MenuItem", "description": "Publicly readable menu items; admin writable" },
+    "/promos/{promoCode}": { "schema": "Promo", "description": "Promotional vouchers; get allowed, list & write admin only" },
+    "/users/{uid}": { "schema": "UserProfile", "description": "Private customer profiles; owner read/write, admin read" },
+    "/admins/{uid}": { "description": "Admin UID allowlist; server/console managed only, client write forbidden" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Customer orders; owner/admin read, validated create, action-gated updates" }
+  }
+}

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, CheckCircle2, Clock, Phone, Bike, Navigation, MapPin, ChefHat, Sparkles, Check, AlertCircle } from 'lucide-react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { X, MapPin, AlertCircle, Ban } from 'lucide-react';
+import { db } from '../firebase';
 import { Order, OrderStatus } from '../types/pizza';
 import { RESTAURANT_INFO } from '../data/menuData';
 import { formatPrice } from '../utils/currency';
@@ -11,54 +13,57 @@ interface Props {
 }
 
 export const OrderTrackerModal: React.FC<Props> = ({ order, onClose, language }) => {
-  if (!order) return null;
   const isUr = language === 'ur';
-
-  // Live order progress simulation
-  const [currentStatus, setCurrentStatus] = useState<OrderStatus>(order.status);
-  const [riderPositionPercent, setRiderPositionPercent] = useState(25);
-  const [remainingMinutes, setRemainingMinutes] = useState(order.estimatedDeliveryMinutes);
+  const [liveStatus, setLiveStatus] = useState<OrderStatus>(order?.status || 'confirmed');
+  const [progressPercent, setProgressPercent] = useState<number>(order?.progressPercent || 20);
+  const [remainingMinutes, setRemainingMinutes] = useState<number>(order?.estimatedDeliveryMinutes || 25);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setRiderPositionPercent((prev) => {
-        if (prev >= 95) {
-          setCurrentStatus('delivered');
-          return 100;
+    if (!order) return;
+    setLiveStatus(order.status);
+    setProgressPercent(order.progressPercent || 20);
+    setRemainingMinutes(order.estimatedDeliveryMinutes || 25);
+
+    // Sync live with Firestore order status updated by Admin Dashboard
+    if (order.id && !order.id.startsWith('ord_')) {
+      const unsub = onSnapshot(
+        doc(db, 'orders', order.id),
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.status) setLiveStatus(data.status as OrderStatus);
+            if (typeof data.progressPercent === 'number') setProgressPercent(data.progressPercent);
+            if (typeof data.estimatedDeliveryMinutes === 'number') {
+              setRemainingMinutes(data.estimatedDeliveryMinutes);
+            }
+          }
+        },
+        (err) => {
+          console.warn('Live order tracker listener error:', err);
         }
-        const next = prev + 5;
-        if (next >= 40 && next < 65) setCurrentStatus('baking');
-        else if (next >= 65) setCurrentStatus('on_the_way');
-        return next;
-      });
+      );
+      return () => unsub();
+    }
+  }, [order]);
 
-      setRemainingMinutes((prev) => Math.max(1, prev - 1));
-    }, 4000);
-
-    return () => clearInterval(interval);
-  }, []);
+  if (!order) return null;
 
   const steps = [
-    { key: 'confirmed', label: isUr ? 'آرڈر موصول ہوا' : 'Order Received', desc: isUr ? 'زم زم کچن نے آرڈر قبول کر لیا ہے' : 'Confirmed by Zam Zam Kitchen' },
-    { key: 'baking', label: isUr ? 'اوون میں تیار ہو رہا ہے' : 'Baking / Preparing', desc: isUr ? 'کرسٹ اور مصالحہ دار ٹاپنگز پک رہی ہیں' : 'Hand-stretched & freshly baked' },
-    { key: 'on_the_way', label: isUr ? 'رائیڈر روانہ ہو چکا ہے' : 'Rider on the Way', desc: isUr ? 'تھرمل بیگ میں محفوظ ڈیلیوری جاری ہے' : 'Hot thermal container in transit' },
-    { key: 'delivered', label: isUr ? 'پیزا پہنچ گیا ہے' : 'Delivered Fresh', desc: isUr ? 'گرما گرم کھانوں کا لطف اٹھائیں!' : 'Enjoy your meal at Chowk Marley!' },
+    { key: 'confirmed', label: isUr ? 'آرڈر موصول ہوا' : 'Confirmed', desc: isUr ? 'آرڈر کچن کو مل گیا ہے' : 'Saved & verified by server' },
+    { key: 'preparing', label: isUr ? 'تیاری شروع' : 'Preparing', desc: isUr ? 'تازہ آٹا اور مصالحہ جات' : 'Dough & toppings prepped' },
+    { key: 'baking', label: isUr ? 'اوون میں تیار' : 'Baking', desc: isUr ? 'گرما گرم بیکنگ جاری' : 'Freshly baked in oven' },
+    { key: 'on_the_way', label: isUr ? 'راستے میں' : 'On the Way', desc: isUr ? 'چوک مرلی ڈیلیوری جاری' : 'Demo route progress' },
+    { key: 'delivered', label: isUr ? 'پہنچ گیا' : 'Delivered', desc: isUr ? 'خوشگوار کھانے کا لطف!' : 'Order completed' },
   ];
 
-  const getStepState = (stepKey: string) => {
-    const orderRanks: Record<string, number> = {
-      confirmed: 1,
-      baking: 2,
-      on_the_way: 3,
-      delivered: 4,
-    };
-    const currentRank = orderRanks[currentStatus] || 1;
-    const targetRank = orderRanks[stepKey] || 1;
-
-    if (currentRank > targetRank) return 'completed';
-    if (currentRank === targetRank) return 'current';
-    return 'upcoming';
+  const ranks: Record<string, number> = {
+    confirmed: 1,
+    preparing: 2,
+    baking: 3,
+    on_the_way: 4,
+    delivered: 5,
   };
+  const currentRank = ranks[liveStatus] || 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
@@ -66,13 +71,12 @@ export const OrderTrackerModal: React.FC<Props> = ({ order, onClose, language })
         {/* Top Header */}
         <div className="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-[#171717] text-white">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base font-bold font-serif">
-                {isUr ? 'ڈیمو آرڈر ٹریکر (Simulated Tracking)' : 'Demo Order Tracking'}
+                {isUr ? 'آرڈر اسٹیٹس ٹریکر' : 'Order Status & Demo Tracker'}
               </h2>
               <span className="text-[10px] bg-amber-400 text-stone-950 font-bold px-2 py-0.5 rounded-full">
-                SIMULATION
+                DEMO MAP
               </span>
             </div>
             <p className="text-xs text-stone-300 font-sans mt-0.5">
@@ -80,143 +84,139 @@ export const OrderTrackerModal: React.FC<Props> = ({ order, onClose, language })
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+            aria-label="Close tracker"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Demo Notice Banner */}
+        {/* Notice Banner */}
         <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 text-[11px] text-amber-900 flex items-center gap-2">
           <AlertCircle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            {isUr
-              ? 'پورٹ فولیو ڈیمو: یہ حقیقی رائیڈر ڈسپیچ نہیں ہے بلکہ اسٹیٹس اینیمیشن کا ڈیمو ہے۔'
-              : 'Portfolio demonstration: This simulates order milestones and delivery progress for testing.'}
+            Status syncs live with the Admin Dashboard in Firestore. The map below is a demo visualization, not live GPS telemetry.
           </span>
         </div>
 
-        {/* Scrollable Tracker Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-          {/* Estimated Time Card */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-red-700 to-red-800 text-white flex items-center justify-between shadow-md">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-red-200">
-                {isUr ? 'متوقع ڈیلیوری وقت' : 'Estimated Preparation & Delivery'}
-              </span>
-              <div className="text-2xl sm:text-3xl font-black mt-0.5 font-serif">
-                {currentStatus === 'delivered' ? 'Delivered!' : `${remainingMinutes} mins`}
-              </div>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center text-2xl">
-              🛵
-            </div>
-          </div>
-
-          {/* Interactive Simulated Map */}
-          <div className="relative h-48 sm:h-56 rounded-2xl overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center">
-            {/* Stylized Map Grid SVG */}
-            <svg className="absolute inset-0 w-full h-full opacity-40" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <pattern id="trackGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#cbd5e1" strokeWidth="1" />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill="url(#trackGrid)" />
-              {/* Road line from shop to home */}
-              <path
-                d="M 60 140 Q 180 120 280 80 T 480 60"
-                fill="none"
-                stroke="#c62828"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray="8 6"
-              />
-            </svg>
-
-            {/* Restaurant Origin Marker */}
-            <div className="absolute left-6 bottom-6 flex flex-col items-center">
-              <div className="w-10 h-10 rounded-full bg-red-700 text-white flex items-center justify-center shadow-lg border-2 border-white text-lg">
-                🍕
-              </div>
-              <span className="text-[10px] font-bold text-stone-800 bg-white/95 px-2 py-0.5 rounded shadow mt-1">
-                Zam Zam (Chowk Marley)
-              </span>
-            </div>
-
-            {/* Animated Moving Rider Scooter */}
-            <div
-              className="absolute transition-all duration-1000 ease-out z-10 flex flex-col items-center"
-              style={{
-                left: `${Math.min(85, Math.max(15, riderPositionPercent))}%`,
-                top: `${Math.max(25, 70 - riderPositionPercent * 0.45)}%`,
-              }}
-            >
-              <div className="relative">
-                <span className="absolute -inset-1 rounded-full bg-red-400 animate-ping opacity-75" />
-                <div className="relative w-10 h-10 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center shadow-xl border-2 border-white text-lg">
-                  🛵
+          {liveStatus === 'cancelled' ? (
+            <div className="p-5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-3">
+              <Ban className="w-8 h-8 shrink-0" />
+              <div>
+                <div className="font-bold text-sm">Order Cancelled</div>
+                <div className="text-xs text-red-700/80">
+                  This order was cancelled and will not be prepared or dispatched.
                 </div>
               </div>
-              <span className="text-[10px] font-black text-stone-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full shadow mt-1 whitespace-nowrap">
-                Rider Tariq ({riderPositionPercent}%)
-              </span>
             </div>
-
-            {/* Destination Customer Marker */}
-            <div className="absolute right-6 top-6 flex flex-col items-center">
-              <div className="relative">
-                <span className="absolute -inset-1 rounded-full bg-emerald-400 animate-ping opacity-60" />
-                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg border-2 border-white">
-                  <MapPin className="w-5 h-5" />
+          ) : (
+            <>
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-red-700 to-red-800 text-white flex items-center justify-between shadow-md">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-red-200">
+                    {isUr ? 'موجودہ حالت' : 'Current Order Stage'}
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black mt-0.5 font-serif capitalize">
+                    {liveStatus.replace('_', ' ')}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] text-red-200">Est. Time</div>
+                  <div className="text-xl font-mono font-bold">
+                    {liveStatus === 'delivered' ? 'Done' : `${remainingMinutes} min`}
+                  </div>
                 </div>
               </div>
-              <div className="text-[10px] font-bold text-stone-900 bg-white/95 border border-emerald-300 px-2 py-0.5 rounded-full shadow mt-1 whitespace-nowrap flex items-center gap-1">
-                <span>{order.customerName || 'Your Location'}</span>
-              </div>
-            </div>
-          </div>
 
-          {/* Stepper Progress */}
-          <div className="space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              {isUr ? 'آرڈر کی صورتحال' : 'Simulated Order Stages'}
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              {steps.map((st) => {
-                const state = getStepState(st.key);
-                return (
-                  <div
-                    key={st.key}
-                    className={`p-3 rounded-2xl border transition-all ${
-                      state === 'completed'
-                        ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
-                        : state === 'current'
-                        ? 'bg-red-50 border-red-500 text-red-950 ring-2 ring-red-500/30'
-                        : 'bg-stone-50 border-stone-200 text-stone-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold">
+              {/* Stylized Demo Map */}
+              <div className="relative h-44 rounded-2xl overflow-hidden border border-stone-200 bg-stone-100 flex items-center justify-center">
+                <svg className="absolute inset-0 w-full h-full opacity-40" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <pattern id="trackGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#trackGrid)" />
+                  <path
+                    d="M 60 130 Q 180 110 280 75 T 480 55"
+                    fill="none"
+                    stroke="#c62828"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray="8 6"
+                  />
+                </svg>
+
+                <div className="absolute left-6 bottom-5 flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-full bg-red-700 text-white flex items-center justify-center shadow-lg border-2 border-white text-base">
+                    🍕
+                  </div>
+                  <span className="text-[10px] font-bold text-stone-800 bg-white/95 px-2 py-0.5 rounded shadow mt-1">
+                    Zam Zam Branch
+                  </span>
+                </div>
+
+                <div
+                  className="absolute transition-all duration-700 ease-out z-10 flex flex-col items-center"
+                  style={{
+                    left: `${Math.min(82, Math.max(16, progressPercent * 0.8 + 10))}%`,
+                    top: `${Math.max(22, 68 - progressPercent * 0.42)}%`,
+                  }}
+                >
+                  <div className="w-9 h-9 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center shadow-xl border-2 border-white text-base">
+                    🛵
+                  </div>
+                  <span className="text-[10px] font-bold text-stone-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full shadow mt-1 whitespace-nowrap">
+                    {progressPercent}% Progress
+                  </span>
+                </div>
+
+                <div className="absolute right-6 top-5 flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg border-2 border-white">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div className="text-[10px] font-bold text-stone-900 bg-white/95 border border-emerald-300 px-2 py-0.5 rounded-full shadow mt-1 whitespace-nowrap">
+                    {order.customerName}
+                  </div>
+                </div>
+              </div>
+
+              {/* Stages */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {steps.map((st) => {
+                  const targetRank = ranks[st.key];
+                  const state = currentRank > targetRank ? 'completed' : currentRank === targetRank ? 'current' : 'upcoming';
+                  return (
+                    <div
+                      key={st.key}
+                      className={`p-2.5 rounded-2xl border transition-all ${
+                        state === 'completed'
+                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
+                          : state === 'current'
+                          ? 'bg-red-50 border-red-500 text-red-950 ring-1 ring-red-500/30'
+                          : 'bg-stone-50 border-stone-200 text-stone-400'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold">
                         {state === 'completed' ? '✓ ' : ''}
                         {st.label}
-                      </span>
+                      </div>
+                      <p className="text-[10px] leading-tight opacity-80 mt-0.5">{st.desc}</p>
                     </div>
-                    <p className="text-[11px] leading-tight opacity-80">
-                      {st.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-          {/* Customer & Address Details */}
+          {/* Customer & Order Summary */}
           <div className="p-4 rounded-2xl bg-[#FFF9F2] border border-amber-200 text-xs space-y-1.5">
-            <div className="font-bold text-stone-900 flex justify-between">
-              <span>Customer: {order.customerName}</span>
-              <span className="text-stone-500">{order.contactNumber}</span>
+            <div className="font-bold text-stone-900 flex justify-between gap-2">
+              <span>{order.customerName}</span>
+              <span className="text-stone-500 font-mono">{order.contactNumber}</span>
             </div>
             <div className="text-stone-600">
               <strong>Address:</strong> {order.deliveryAddress}
@@ -228,47 +228,31 @@ export const OrderTrackerModal: React.FC<Props> = ({ order, onClose, language })
             )}
           </div>
 
-          {/* Ordered Items Summary */}
           <div className="border-t border-stone-100 pt-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
-              {isUr ? 'آرڈر کردہ آئٹمز' : 'Order Summary'}
+              {isUr ? 'آرڈر کا خلاصہ' : 'Order Summary'}
             </h4>
             <div className="space-y-1.5">
               {order.items.map((it) => (
-                <div key={it.cartItemId} className="flex items-center justify-between text-xs py-1 text-stone-700">
-                  <div className="truncate pr-2">
-                    <span className="font-bold text-stone-900 mr-2">{it.quantity}x</span>
+                <div key={it.cartItemId} className="flex items-center justify-between text-xs py-1 text-stone-700 gap-2">
+                  <div className="truncate">
+                    <span className="font-bold text-stone-900 mr-1.5">{it.quantity}x</span>
                     <span>{it.menuItem.name}</span>
-                    {it.customizationSummary && (
-                      <span className="text-stone-400 text-[11px] ml-1">
-                        ({it.customizationSummary})
-                      </span>
-                    )}
                   </div>
                   <span className="font-bold font-mono shrink-0">{formatPrice(it.totalPrice)}</span>
                 </div>
               ))}
               <div className="border-t border-stone-200 pt-2 flex justify-between text-sm font-black text-red-700">
-                <span>{isUr ? 'کل رقم (ادا طلب)' : 'Total Amount (PKR)'}</span>
+                <span>{isUr ? 'کل رقم (PKR)' : 'Total Payable (PKR)'}</span>
                 <span className="font-mono text-base">{formatPrice(order.total)}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-stone-100 bg-[#FFF9F2] flex items-center justify-between">
+        <div className="p-4 border-t border-stone-100 bg-[#FFF9F2] flex items-center justify-end">
           <button
-            onClick={() => {
-              if (currentStatus === 'confirmed') setCurrentStatus('baking');
-              else if (currentStatus === 'baking') setCurrentStatus('on_the_way');
-              else if (currentStatus === 'on_the_way') setCurrentStatus('delivered');
-            }}
-            className="text-xs text-red-700 font-bold hover:underline"
-          >
-            ⚡ Fast-forward demo status
-          </button>
-          <button
+            type="button"
             onClick={onClose}
             className="px-5 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold hover:bg-stone-800 transition-colors"
           >

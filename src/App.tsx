@@ -30,13 +30,19 @@ import {
   MENU_ITEMS,
   RESTAURANT_INFO,
 } from './data/menuData';
+import { GENERATED_FOOD_IMAGES } from './data/foodImages';
 import { formatPrice } from './utils/currency';
 import { Header } from './components/Header';
 import { ProductCard } from './components/ProductCard';
 import { PizzaCustomizerModal } from './components/PizzaCustomizerModal';
 import { CartDrawer } from './components/CartDrawer';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
+import { SignInModal } from './components/SignInModal';
+import { OrderHistoryModal } from './components/OrderHistoryModal';
+import { AdminDashboard } from './components/AdminDashboard';
 import { SafeImage } from './components/SafeImage';
+import { fetchCategories, fetchMenuItems } from './services/firestoreService';
+import type { CategoryInfo } from './types/pizza';
 
 export default function App() {
   // Language State
@@ -65,9 +71,29 @@ export default function App() {
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
 
-  // Active Order Tracking State
+  // Active Order Tracking & Full-Stack Modals
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [isOrderTrackerOpen, setIsOrderTrackerOpen] = useState(false);
+  const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+
+  // Live Firestore Catalog with graceful local catalog fallback before first admin seed
+  const [categories, setCategories] = useState<CategoryInfo[]>(MENU_CATEGORIES);
+  const [menuCatalog, setMenuCatalog] = useState<MenuItem[]>(MENU_ITEMS);
+
+  const refreshCatalog = async () => {
+    try {
+      const [remoteCats, remoteItems] = await Promise.all([fetchCategories(), fetchMenuItems(false)]);
+      if (remoteCats.length > 0) setCategories(remoteCats);
+      if (remoteItems.length > 0) setMenuCatalog(remoteItems);
+    } catch {
+      // Fallback cleanly to bundled demonstration catalog when Firestore rules/seed not yet initialized
+    }
+  };
+
+  useEffect(() => {
+    void refreshCatalog();
+  }, []);
 
   // Quick Notification Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -97,13 +123,11 @@ export default function App() {
 
   // Filtered Menu Items
   const filteredItems = useMemo(() => {
-    return MENU_ITEMS.filter((item) => {
-      // Category match
+    return menuCatalog.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
 
-      // Search match
       const q = searchQuery.toLowerCase().trim();
       if (!q) return true;
 
@@ -119,17 +143,17 @@ export default function App() {
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       return (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0);
     });
-  }, [selectedCategory, searchQuery, sortBy]);
+  }, [menuCatalog, selectedCategory, searchQuery, sortBy]);
 
   // Featured Best Sellers for Showcase Section
   const bestSellers = useMemo(() => {
-    return MENU_ITEMS.filter((it) => it.isBestseller).slice(0, 6);
-  }, []);
+    return menuCatalog.filter((it) => it.isBestseller).slice(0, 6);
+  }, [menuCatalog]);
 
   // Featured Deals for Deals Section
   const featuredDeals = useMemo(() => {
-    return MENU_ITEMS.filter((it) => it.category === 'family-deals' || it.category === 'combo-deals').slice(0, 4);
-  }, []);
+    return menuCatalog.filter((it) => it.category === 'family-deals' || it.category === 'combo-deals').slice(0, 4);
+  }, [menuCatalog]);
 
   // Quick Add Standard Item to Cart
   const handleQuickAdd = (item: MenuItem) => {
@@ -242,6 +266,8 @@ export default function App() {
         onToggleLanguage={() => setLanguage(language === 'en' ? 'ur' : 'en')}
         activeOrderCount={activeOrder ? 1 : 0}
         onOpenActiveOrder={() => setIsOrderTrackerOpen(true)}
+        onOpenOrderHistory={() => setIsOrderHistoryOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
         activeSection={activeNavSection}
         onNavigate={scrollToSection}
       />
@@ -329,7 +355,7 @@ export default function App() {
                   {/* Main Pizza Card */}
                   <div className="relative rounded-3xl overflow-hidden shadow-2xl border-2 border-amber-400/30 transform hover:scale-[1.02] transition-transform duration-500">
                     <SafeImage
-                      src="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=800&auto=format&fit=crop&q=80"
+                      src={GENERATED_FOOD_IMAGES.heroPizza}
                       alt="Special Zam Zam Pizza"
                       fallbackCategory="pizza"
                       className="w-full h-80 object-cover"
@@ -342,7 +368,7 @@ export default function App() {
                         Special Zam Zam Pizza
                       </h3>
                       <p className="text-xs text-stone-300 line-clamp-1">
-                        Loaded with tikka, fajita, sausages, mushrooms & cheese pull
+                        Loaded with tikka, fajita, sausages, mushrooms &amp; cheese pull
                       </p>
                       <div className="mt-2 flex items-center justify-between">
                         <span className="text-amber-300 font-mono font-bold text-sm">
@@ -350,7 +376,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => {
-                            const pz = MENU_ITEMS.find((it) => it.id === 'pz-special-zam-zam');
+                            const pz = menuCatalog.find((it) => it.id === 'pz-special-zam-zam');
                             if (pz) setCustomizingItem(pz);
                           }}
                           className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-stone-950 font-bold text-xs hover:bg-amber-300 transition-colors"
@@ -365,7 +391,7 @@ export default function App() {
                   <div className="absolute -bottom-6 -left-6 sm:-left-10 bg-[#171717]/95 border border-amber-400/40 p-3.5 rounded-2xl shadow-xl flex items-center gap-3 backdrop-blur-md max-w-[260px]">
                     <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0">
                       <SafeImage
-                        src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&auto=format&fit=crop&q=80"
+                        src={GENERATED_FOOD_IMAGES.zingerBurger}
                         alt="Zinger Burger"
                         fallbackCategory="burger"
                         className="w-full h-full object-cover"
@@ -672,7 +698,7 @@ export default function App() {
 
             {/* Sticky/Scrollable 15 Categories Navigation Bar */}
             <div className="sticky top-18 z-30 bg-white/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 border-b border-amber-100 overflow-x-auto scrollbar-none flex items-center gap-2 mb-8">
-              {MENU_CATEGORIES.map((cat) => {
+              {categories.map((cat) => {
                 const isSelected = selectedCategory === cat.id;
                 return (
                   <button
@@ -998,6 +1024,27 @@ export default function App() {
         order={activeOrder}
         onClose={() => setIsOrderTrackerOpen(false)}
         language={language}
+      />
+
+      {/* Sign In Modal */}
+      <SignInModal language={language} />
+
+      {/* Customer Account & Order History Modal */}
+      <OrderHistoryModal
+        isOpen={isOrderHistoryOpen}
+        onClose={() => setIsOrderHistoryOpen(false)}
+        onTrackOrder={(order) => {
+          setActiveOrder(order);
+          setIsOrderTrackerOpen(true);
+        }}
+        language={language}
+      />
+
+      {/* Role-Protected Admin Dashboard */}
+      <AdminDashboard
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        onCatalogChanged={() => void refreshCatalog()}
       />
     </div>
   );
