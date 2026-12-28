@@ -1,0 +1,46 @@
+{
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "lucide-react": "^0.546.0",
+    "mongoose": "^8.9.5",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0",
+    "zod": "^3.24.1",
+    "cross-env": "^7.0.3"
+  },
+  "description": "Zam Zam Pizza Slice full-stack MERN ordering application",
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "concurrently": "^9.2.1",
+    "mongodb-memory-server": "^10.1.4",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "@types/node": "^22.14.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "zam-zam-pizza-slice-mern",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "concurrently -n client,server -c cyan,magenta \"npm run dev:client\" \"npm run dev:server\"",
+    "dev:client": "vite --host 0.0.0.0 --port 5173",
+    "dev:server": "node --watch server/src/server.js",
+    "seed": "node server/src/seed.js",
+    "seed:force": "node server/src/seed.js --force",
+    "start": "cross-env NODE_ENV=production node server/src/server.js",
+    "test": "node --test server/test/*.test.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
